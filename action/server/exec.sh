@@ -27,7 +27,15 @@ else
   exit 1
 fi
 
-if [[ -n "${prepareParametersListParts}" ]]; then
+# the parameters after -- are passed on unchanged, also values with commas
+if [[ "${#anodosysCommandArguments[@]}" -gt 0 ]]; then
+  executeArguments=( -s "${serverName}" -c "${script}" )
+  if [[ -n "${prepareParametersListParts}" ]]; then
+    prepareParameters=$(printf ",%s" "${prepareParametersListParts[@]}")
+    executeArguments+=( -p "${prepareParameters:1}" )
+  fi
+  "${anodosysAppPath}/server/container/execute.sh" "${executeArguments[@]}" -- "${anodosysCommandArguments[@]}"
+elif [[ -n "${prepareParametersListParts}" ]]; then
   prepareParameters=$(printf ",%s" "${prepareParametersListParts[@]}")
   prepareParameters="${prepareParameters:1}"
 

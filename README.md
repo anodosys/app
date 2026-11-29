@@ -126,7 +126,25 @@ ads connect <container>                 # run in the system directory
 ads connect <container> --disconnect
 ```
 
-# Data that outlives its container
+# Commands in containers
+
+```
+ads bash <server>                                             # shell as bashUser in bashPath of the server
+ads cmd <server> --user www-data --workDir /var/www -- ls -la # run a command
+ads cmdq <server> -- php bin/magento --version                # without the messages of Anodosys
+ads cmdi <server> -- mysql                                    # interactive (also cmdiq)
+ads exec <server> ./script.sh -- --name "a, b"                # copy a local script into the container and run it
+```
+
+Everything after `--` belongs to the command and is passed on unchanged, also options like `--version` and arguments
+with spaces, quotes or commas. A single argument after `--` is a command line of its own, so pipes and variables work
+(`ads cmd cli -- "php -v | head -1"`); several arguments are passed exactly as given. `--user` (`me` for the user of
+the host) and `--workDir` are optional, by default the command runs as the default user of the container in its
+default directory.
+
+The older form `ads cmd <server> <user> "<command line>"` still works, but without `--` Anodosys reads options in the
+command as its own, so commands with options need `--`.
+
 
 Everything a container writes stays in the container: removing it (`remove`, `purge`, `erase`) or creating it again
 loses that data. A path whose data has to stay, for example the files of a database, is kept in a data volume:

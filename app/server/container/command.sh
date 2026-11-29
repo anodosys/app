@@ -22,13 +22,21 @@ OPTIONS:
   -u  User name (optional)
   -w  Working dir (optional)
 
+Instead of -c, the command can follow the options (after --): one argument is a command line, several arguments are
+passed on unchanged.
+
 Example: ${scriptName} -s web -c "echo \"test\"" -u www-data
 EOF
 }
 
+# removes the white space around a value, quotes stay as they are
 trim()
 {
-  echo -n "$1" | xargs
+  local value="${1}"
+
+  value="${value#"${value%%[![:space:]]*}"}"
+  value="${value%"${value##*[![:space:]]}"}"
+  printf '%s' "${value}"
 }
 
 serverName=
@@ -50,6 +58,12 @@ while getopts hs:c:iqu:w:? option; do
     ?) usage; exit 1;;
   esac
 done
+shift $((OPTIND - 1))
+
+# the command can also follow the options (after --) as single arguments, each reaches the command unchanged
+if [[ "$#" -gt 0 ]]; then
+  command=$(containerCommandLine "$@")
+fi
 
 if [[ -z "${serverName}" ]]; then
   >&2 echo "No server name specified!"

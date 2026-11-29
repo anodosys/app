@@ -235,6 +235,22 @@ finishTest
 anodosysUserPath="${testPath}/user"
 mkdir -p "${anodosysUserPath}"
 # shellcheck disable=SC1091
+source "${appPath}/lib/container/command.sh"
+
+
+startTest "container command: single argument is a command line"
+assertEquals "kept as it is" 'php -v | head -1' "$(containerCommandLine 'php -v | head -1')"
+assertEquals "pipe runs" "x" "$(bash -c "$(containerCommandLine 'echo x | cat')")"
+finishTest
+
+startTest "container command: arguments reach the command unchanged"
+assertEquals "spaces, quotes, dollar and commas" "[a b][c'd][\$HOME][x,y][--version]" \
+  "$(bash -c "$(containerCommandLine printf '[%s]' 'a b' "c'd" '$HOME' 'x,y' '--version')")"
+assertEquals "empty argument" "[][z]" "$(bash -c "$(containerCommandLine printf '[%s]' '' z)")"
+assertEquals "no arguments" "" "$(containerCommandLine)"
+finishTest
+
+# shellcheck disable=SC1091
 source "${appPath}/lib/system/add.sh"
 # shellcheck disable=SC1091
 source "${appPath}/lib/system/remove.sh"

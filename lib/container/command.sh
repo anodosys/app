@@ -1,5 +1,27 @@
 #!/bin/bash -e
 
+# The command line that bash -c runs in the container: a single argument is a command line of its own (with pipes,
+# redirections or variables), several arguments are quoted so that each reaches the command unchanged
+containerCommandLine()
+{
+  local commandLine
+
+  if [[ "$#" -eq 0 ]]; then
+    return 0
+  fi
+
+  if [[ "$#" -eq 1 ]]; then
+    printf '%s' "${1}"
+    return 0
+  fi
+
+  printf -v commandLine '%q ' "$@"
+  printf '%s' "${commandLine% }"
+}
+
+# shellcheck disable=SC2034
+typeset -fx containerCommandLine
+
 containerCommand()
 {
   local containerName="${1}"
@@ -47,10 +69,6 @@ containerCommandQuiet()
   local interactive="${3:-0}"
   local userName="${4}"
   local workDir="${5}"
-
-  if [[ "${interactive}" == 1 ]]; then
-    flags+="i"
-  fi
 
   if [[ $(containerRunning "${containerName}") == 1 ]]; then
     if [[ -z "${userName}" ]] || [[ "${userName}" == "none" ]]; then

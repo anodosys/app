@@ -320,6 +320,22 @@ fileName=
 force=0
 localImages=0
 declare -A prepareParameters=()
+# the arguments after -- belong to the command an action runs in a container (ads cmd cli -- php bin/magento --version),
+# they are passed on unchanged instead of being read as options of Anodosys
+anodosysCommandArguments=()
+anodosysCommandSeparator=0
+anodosysArguments=()
+for anodosysArgument in "$@"; do
+  if [[ "${anodosysCommandSeparator}" == 1 ]]; then
+    anodosysCommandArguments+=( "${anodosysArgument}" )
+  elif [[ "${anodosysArgument}" == "--" ]]; then
+    anodosysCommandSeparator=1
+  else
+    anodosysArguments+=( "${anodosysArgument}" )
+  fi
+done
+set -- "${anodosysArguments[@]}"
+unset anodosysArguments anodosysArgument
 source "${anodosysAppPath}/prepare-parameters.sh"
 # the --local flag is stored as localImages to avoid a variable named like the builtin
 if test "${prepareParameters["local"]+isset}"; then

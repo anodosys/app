@@ -20,13 +20,21 @@ OPTIONS:
   -p  Parameter list (optional)
   -u  User name (optional)
 
+The parameters can also follow the options (after --), then they may contain commas.
+
 Example: ${scriptName} -s web -c "/path/to/script.sh" -p "parameter1,parameter2,parameter3" -u www-data
+Example: ${scriptName} -s web -c "/path/to/script.sh" -u www-data -- --name "a, b"
 EOF
 }
 
+# removes the white space around a value, quotes stay as they are
 trim()
 {
-  echo -n "$1" | xargs
+  local value="${1}"
+
+  value="${value#"${value%%[![:space:]]*}"}"
+  value="${value%"${value##*[![:space:]]}"}"
+  printf '%s' "${value}"
 }
 
 serverName=
@@ -44,6 +52,7 @@ while getopts hs:c:p:u:? option; do
     ?) usage; exit 1;;
   esac
 done
+shift $((OPTIND - 1))
 
 if [[ -z "${serverName}" ]]; then
   >&2 echo "No server name specified!"
@@ -62,10 +71,11 @@ setServerConfiguration "${systemName}" "${serverName}"
 containerName="${systemName}_${serverName}"
 
 if [[ -n "${parameterList}" ]]; then
-  readarray -td, parameters < <(printf "%s" "${parameterList}"); declare -p parameters
+  readarray -td, parameters < <(printf "%s" "${parameterList}")
 else
   parameters=()
 fi
+parameters+=( "$@" )
 
 if [[ -n "${userName}" ]]; then
   containerExecuteUser "${containerName}" "${userName}" "${script}" "${parameters[@]}"
