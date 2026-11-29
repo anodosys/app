@@ -251,6 +251,11 @@ An extension can contain:
 
 Each extension directory is passed to `jcp process` as a parameter named after the extension, so the system configuration can use the extension's `configuration/` and `script/` files.
 
+`ads construct <type>` runs `construct/<type>.sh` of the first extension that has one; its options (`--name value`)
+are shell variables in the script. A construct also runs in a directory without `ads.json`, so an extension can create
+new systems with it, for example `ads construct magento` of the Magento extension, which asks for the version and the
+servers of a new shop and writes its `ads.json`.
+
 # Credentials
 
 Passwords, tokens and keys are kept outside the repositories in `~/.anodosys/credentials` (created with mode 700). This

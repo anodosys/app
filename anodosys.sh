@@ -343,7 +343,8 @@ if [[ -n "${server}" ]]; then
   export server
 fi
 
-if [[ -z "${systemName}" ]] && [[ -z "${fileName}" ]] && [[ "${action}" != "bash" ]] && [[ "${action}" != "cmd" ]] && [[ "${action}" != "cmdi" ]] && [[ "${action}" != "cmdiq" ]] && [[ "${action}" != "cmdq" ]] && [[ "${action}" != "config" ]] && [[ "${action}" != "copy" ]] && [[ "${action}" != "exec" ]] && [[ -n "${2}" ]]; then
+# the second argument of construct is the type of the construct, not a system name
+if [[ -z "${systemName}" ]] && [[ -z "${fileName}" ]] && [[ "${1}" != "construct" ]] && [[ "${action}" != "bash" ]] && [[ "${action}" != "cmd" ]] && [[ "${action}" != "cmdi" ]] && [[ "${action}" != "cmdiq" ]] && [[ "${action}" != "cmdq" ]] && [[ "${action}" != "config" ]] && [[ "${action}" != "copy" ]] && [[ "${action}" != "exec" ]] && [[ -n "${2}" ]]; then
   systemName="${2}"
 fi
 
@@ -365,7 +366,8 @@ if [[ -z "${fileName}" ]]; then
   systemPath="${PWD}"
   export systemPath
 
-  if [[ ! -f anodosys.json ]] && [[ ! -f ads.json ]]; then
+  # a construct can create a new system, for example ads construct magento in an empty directory
+  if [[ ! -f anodosys.json ]] && [[ ! -f ads.json ]] && [[ "${1}" != "construct" ]]; then
     showBanner
     >&2 echo "Could not find anodosys.json or ads.json in directory: ${PWD}"
     exit 1
@@ -383,7 +385,7 @@ fi
 
 systemActionPath="${systemPath}/action"
 
-if [[ ! -f "${fileName}" ]]; then
+if [[ ! -f "${fileName}" ]] && [[ "${1}" != "construct" ]]; then
   showBanner
   >&2 echo "Could not find configuration at: ${fileName}"
   exit 1
