@@ -100,6 +100,15 @@ finish()
 
 trap finish EXIT
 
+# actions sourced directly (proxy, server actions, actions of extensions) end without the messages and the waiting of
+# finish, but the output that went into the log pipe still has to reach the terminal, also when they exit early
+actionFinish()
+{
+  if [[ $(type -t logClose) == "function" ]]; then
+    logClose
+  fi
+}
+
 scriptName="${0##*/}"
 # the original command line, written into the log file of the system
 anodosysCommandLine="${scriptName} $*"
@@ -350,7 +359,7 @@ source "${anodosysAppPath}/lib.sh"
 
 # the proxy serves all systems, so it does not depend on any system configuration
 if [[ "${1}" == "proxy" ]]; then
-  trap - EXIT
+  trap actionFinish EXIT
   source "${anodosysActionSystemPath}/proxy.sh"
   exit 0
 fi
@@ -480,7 +489,7 @@ if test "${actionParts[1]+isset}"; then
 
   for anodosysUserExtension in "${anodosysUserExtensions[@]}"; do
     if [[ "${anodosysUserExtension}" == "${actionExtension}" ]] && [[ -f "${anodosysUserExtensionPath}/${actionExtension}/action/server/${action}.sh" ]]; then
-      trap - EXIT
+      trap actionFinish EXIT
       source "${anodosysUserExtensionPath}/${actionExtension}/action/server/${action}.sh"
       exit 0
     fi
@@ -488,7 +497,7 @@ if test "${actionParts[1]+isset}"; then
 
   for anodosysExtension in "${anodosysExtensions[@]}"; do
     if [[ "${anodosysExtension}" == "${actionExtension}" ]] && [[ -f "${anodosysExtensionPath}/${actionExtension}/action/server/${action}.sh" ]]; then
-      trap - EXIT
+      trap actionFinish EXIT
       source "${anodosysExtensionPath}/${actionExtension}/action/server/${action}.sh"
       exit 0
     fi
@@ -496,14 +505,14 @@ if test "${actionParts[1]+isset}"; then
 fi
 
 if [[ -f "${systemActionPath}/${action}.sh" ]]; then
-  trap - EXIT
+  trap actionFinish EXIT
   source "${systemActionPath}/${action}.sh"
   exit 0
 fi
 
 for anodosysUserExtension in "${anodosysUserExtensions[@]}"; do
   if [[ -f "${anodosysUserExtensionPath}/${anodosysUserExtension}/action/server/${action}.sh" ]]; then
-    trap - EXIT
+    trap actionFinish EXIT
     source "${anodosysUserExtensionPath}/${anodosysUserExtension}/action/server/${action}.sh"
     exit 0
   fi
@@ -511,20 +520,20 @@ done
 
 for anodosysExtension in "${anodosysExtensions[@]}"; do
   if [[ -f "${anodosysExtensionPath}/${anodosysExtension}/action/server/${action}.sh" ]]; then
-    trap - EXIT
+    trap actionFinish EXIT
     source "${anodosysExtensionPath}/${anodosysExtension}/action/server/${action}.sh"
     exit 0
   fi
 done
 
 if [[ -f "${anodosysUserActionServerPath}/${action}.sh" ]]; then
-  trap - EXIT
+  trap actionFinish EXIT
   source "${anodosysUserActionServerPath}/${action}.sh"
   exit 0
 fi
 
 if [[ -f "${anodosysActionServerPath}/${action}.sh" ]]; then
-  trap - EXIT
+  trap actionFinish EXIT
   source "${anodosysActionServerPath}/${action}.sh"
   exit 0
 fi
