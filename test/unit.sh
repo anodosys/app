@@ -216,6 +216,25 @@ assertEquals "ports of other containers are skipped" "7002:80" "$(portRegistryRe
 foreignPorts=()
 finishTest
 
+startTest "port registry: removed systems"
+anodosysUserPath="${testPath}/registry-user"
+mkdir -p "${anodosysUserPath}"
+echo '{"sys": "/sys/ads.json", "other": "/other/ads.json"}' > "${anodosysUserPath}/systems.json"
+assertEquals "ports of registered systems are taken" "8083:80" "$(portRegistryResolve newer web 8081:80 2>/dev/null)"
+echo '{"sys": "/sys/ads.json", "newer": "/newer/ads.json"}' > "${anodosysUserPath}/systems.json"
+assertEquals "message about the removed system" \
+  "Host port: 8082 was assigned to: other/web/80 of a removed system, assigned it to: renamed/web/80" \
+  "$(portRegistryResolve renamed web 8082:80 2>&1 >/dev/null)"
+assertEquals "port of a removed system is assigned again" "8082" "$(registryValue renamed/web/80)"
+assertEquals "assignment of the removed system is dropped" "none" "$(registryValue other/web/80)"
+assertEquals "removed system keeps ports nobody took" "7002" "$(registryValue foreign/web/80)"
+assertEquals "own ports of an unregistered system are taken" "8084:81" \
+  "$(portRegistryResolve renamed api 8082:81 2>/dev/null)"
+assertEquals "a removed system that comes back gets its port while it is free" "7002:80" \
+  "$(portRegistryResolve foreign web 7000:80 2>/dev/null)"
+unset anodosysUserPath
+finishTest
+
 startTest "port registry: parallel assignment"
 for index in 1 2 3 4 5 6; do
   portRegistryResolve parallel "server${index}" 6000:80 > "${testPath}/parallel${index}" 2>/dev/null &

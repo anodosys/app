@@ -3,7 +3,9 @@
 
 # Host ports of all systems are assigned in <user var path>/ports.json, so that several systems can run at the same time
 # and a system keeps its ports: the first system that requests a host port keeps it, a later request for a taken port
-# gets the next free one, and every assignment is kept, also when the container is removed.
+# gets the next free one, and every assignment is kept, also when the container is removed. Assignments of systems that
+# are no longer registered (ads purge removes the system) do not block a port, and are dropped when another system gets
+# their port.
 
 portRegistryFile()
 {
@@ -12,6 +14,21 @@ portRegistryFile()
 
 # shellcheck disable=SC2034
 typeset -fx portRegistryFile
+
+# names of the registered systems as a JSON array, or null when there is no systems file (then every assignment counts)
+portRegistrySystems()
+{
+  local systemsFile="${anodosysUserPath}/systems.json"
+
+  if [[ -n "${anodosysUserPath}" ]] && [[ -s "${systemsFile}" ]] && jq -e 'type == "object"' "${systemsFile}" >/dev/null 2>&1; then
+    jq -c 'keys' "${systemsFile}"
+  else
+    echo "null"
+  fi
+}
+
+# shellcheck disable=SC2034
+typeset -fx portRegistrySystems
 
 # host ports that containers of other systems bind or request, also stopped ones and those created before the registry
 portRegistryForeignPorts()
@@ -58,6 +75,9 @@ portRegistryAssign()
   local key
   local hostPort
   local takenPorts
+  local registeredSystems
+  local releasedKeys
+  local releasedKey
 
   registryFile=$(portRegistryFile)
   key="${systemName}/${serverName}/${containerPort}"
@@ -73,8 +93,14 @@ portRegistryAssign()
     hostPort=$(jq -r --arg key "${key}" '.[$key] // empty' "${registryFile}")
 
     if [[ -z "${hostPort}" ]]; then
+      registeredSystems=$(portRegistrySystems)
+
       readarray -t takenPorts < <(
-        jq -r --arg key "${key}" 'to_entries[] | select(.key != $key) | .value | tostring' "${registryFile}"
+        jq -r --arg key "${key}" --arg system "${systemName}" --argjson registered "${registeredSystems}" \
+          'to_entries[] | select(.key != $key)
+            | (.key | split("/")[0]) as $owner
+            | select($registered == null or $owner == $system or ($registered | index($owner) != null))
+            | .value | tostring' "${registryFile}"
         portRegistryForeignPorts "${systemName}"
       )
 
@@ -83,8 +109,24 @@ portRegistryAssign()
         hostPort=$((hostPort + 1))
       done
 
-      jq --arg key "${key}" --argjson port "${hostPort}" '. + {($key): $port}' "${registryFile}" > "${registryFile}.tmp"
+      readarray -t releasedKeys < <(
+        jq -r --arg system "${systemName}" --argjson registered "${registeredSystems}" --argjson port "${hostPort}" \
+          'to_entries[] | select(.value == $port and $registered != null)
+            | (.key | split("/")[0]) as $owner
+            | select($owner != $system and ($registered | index($owner) == null))
+            | .key' "${registryFile}"
+      )
+
+      jq --arg key "${key}" --argjson port "${hostPort}" --args \
+        'reduce $ARGS.positional[] as $released (.; del(.[$released])) + {($key): $port}' \
+        "${releasedKeys[@]}" < "${registryFile}" > "${registryFile}.tmp"
       mv "${registryFile}.tmp" "${registryFile}"
+
+      for releasedKey in "${releasedKeys[@]}"; do
+        if [[ -n "${releasedKey}" ]]; then
+          >&2 echo "Host port: ${hostPort} was assigned to: ${releasedKey} of a removed system, assigned it to: ${key}"
+        fi
+      done
 
       if [[ "${hostPort}" != "${requestedPort}" ]]; then
         >&2 echo "Host port: ${requestedPort} is used by another system, assigned host port: ${hostPort} to: ${key}"

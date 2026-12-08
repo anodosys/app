@@ -113,7 +113,9 @@ installation changed; containers connected to the proxy stay connected.
 Ports that cannot be routed by name, such as MySQL or Redis, are still published with `containerPorts`, but the host
 port is a request: the first system that requests a host port keeps it, and a later system that requests the same port
 gets the next free one. Every assignment is stored in `~/.anodosys/var/ports.json` and kept, also when containers are
-removed and created again, so tools configured for a port keep working. `ads ports` shows the assigned ports. A server
+removed and created again, so tools configured for a port keep working. Once a system is purged (`ads purge`, which
+also unregisters it), its assignments no longer block their ports: another system that requests one of them gets it,
+and the old assignment is dropped. `ads ports` shows the assigned ports. A server
 with `"containerPortsFixed": "true"` always publishes the configured ports.
 
 ## Tools in containers
