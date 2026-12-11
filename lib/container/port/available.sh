@@ -15,7 +15,7 @@ containerPortAvailable()
       readarray -d / -t portParts < <(printf '%s' "${port}")
       port="${portParts[0]}"
       protocol="${portParts[1]}"
-      portAvailable=$(docker exec "${containerName}" bash -c "echo > /dev/${protocol}/127.0.0.1/${port} 2>/dev/null && echo 1 || echo 0" 2>/dev/null || echo 0)
+      portAvailable=$(docker exec "${containerName}" bash -c "timeout 3 bash -c 'echo > /dev/${protocol}/127.0.0.1/${port}' 2>/dev/null && echo 1 || echo 0" 2>/dev/null || echo 0)
       if [[ "${portAvailable}" == 0 ]]; then
         echo 0
         exit 0

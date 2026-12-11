@@ -16,7 +16,9 @@ containerPortBlocked()
       if [[ -z "${protocol}" ]]; then
         protocol="tcp"
       fi
-      portBlocked=$(bash -c "echo > /dev/${protocol}/127.0.0.1/${port}" 2>/dev/null && echo 1 || echo 0)
+      # a connection that gets no answer (a network that drops instead of refusing, e.g. WSL in mirrored mode after
+      # Docker Desktop restarted) counts as a free port instead of waiting forever
+      portBlocked=$(timeout 3 bash -c "echo > /dev/${protocol}/127.0.0.1/${port}" 2>/dev/null && echo 1 || echo 0)
       if [[ "${portBlocked}" == 1 ]]; then
         echo 1
         exit 0
