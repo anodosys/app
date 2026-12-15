@@ -246,6 +246,8 @@ EOF
 
 Example: ads build
 
+--help, -h or -? with an action also shows this list and does not run the action.
+
 EOF
 }
 
@@ -286,6 +288,22 @@ export anodosysPath
 if [[ "${1}" == "extension" ]]; then
   shift
   exec "${anodosysPath}/extension.sh" "$@"
+fi
+
+# --help, -h or -? anywhere in the arguments shows the usage and never runs the action (ads purge --help), the arguments
+# after -- belong to the command an action runs in a container
+anodosysHelpRequested=0
+for anodosysArgument in "$@"; do
+  case "${anodosysArgument}" in
+    --) break;;
+    --help|-h|-\?) anodosysHelpRequested=1;;
+  esac
+done
+# a construct shows its own usage, see below
+if [[ "${anodosysHelpRequested}" == 1 ]] && [[ "${1}" != "construct" ]]; then
+  source "${anodosysPath}/app/path.sh"
+  usage
+  exit 0
 fi
 
 if [[ "${1}" == "update" ]]; then
@@ -339,6 +357,9 @@ for anodosysArgument in "$@"; do
     anodosysCommandArguments+=( "${anodosysArgument}" )
   elif [[ "${anodosysArgument}" == "--" ]]; then
     anodosysCommandSeparator=1
+  elif [[ "${anodosysArgument}" == "--help" ]] || [[ "${anodosysArgument}" == "-h" ]] || [[ "${anodosysArgument}" == "-?" ]]; then
+    # only for a construct (see above), removed so that it does not take the next argument as its value
+    continue
   else
     anodosysArguments+=( "${anodosysArgument}" )
   fi
@@ -346,6 +367,14 @@ done
 set -- "${anodosysArguments[@]}"
 unset anodosysArguments anodosysArgument
 source "${anodosysAppPath}/prepare-parameters.sh"
+if [[ "${anodosysHelpRequested}" == 1 ]]; then
+  if [[ -z "${2}" ]]; then
+    usage
+    exit 0
+  fi
+  # read by the construct scripts
+  helpRequested=1
+fi
 # the --local flag is stored as localImages to avoid a variable named like the builtin
 if test "${prepareParameters["local"]+isset}"; then
   localImages="${prepareParameters["local"]}"

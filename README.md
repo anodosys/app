@@ -33,6 +33,12 @@ ads version                                     # show the installed version
 
 Releases are installed in `/usr/local/lib/anodosys/<version>`, and `current` links to the active one. An update keeps the active and the previous release and removes older ones.
 
+# Help
+
+`ads --help` lists all actions. `--help`, `-h` or `-?` with an action (`ads purge --help`) shows the same list and never
+runs the action. `ads construct <type> --help` and `ads extension --help` show their own options. After `--` the options
+belong to the command in the container (`ads cmd cli -- php --help`).
+
 # Logs
 
 Every run of a system action (for example `ads rise` or `ads start`) is appended to a log file per system:

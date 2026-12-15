@@ -165,6 +165,70 @@ assertEquals "--help without action calls usage and exits" "usage" \
     bash -c 'usage() { echo usage; }; source "${preparePath}"; echo continued' parse --help)"
 finishTest
 
+# --- help of anodosys.sh ---
+
+# every command that could change something is replaced by a script that only writes down that it was called
+helpPath="${testPath}/help"
+mkdir -p "${helpPath}/bin" "${helpPath}/system" "${helpPath}/empty"
+echo '{"global": {"systemName": "adsunithelp"}, "system": {"serverNames": ["web"]}, "web": {}}' > "${helpPath}/system/ads.json"
+for helpCommand in docker jcp j2v ts wget; do
+  printf '#!/bin/bash\necho "%s $*" >> "%s"\n' "${helpCommand}" "${helpPath}/calls" > "${helpPath}/bin/${helpCommand}"
+  chmod +x "${helpPath}/bin/${helpCommand}"
+done
+
+# runs ads in a directory and prints usage or no usage, the exit code and the called commands:
+# helpResult <directory> <arguments...>
+helpResult()
+{
+  local directory="${1}"
+  local output
+  local exitCode=0
+  local result="no usage"
+  shift
+
+  : > "${helpPath}/calls"
+  output=$(cd "${helpPath}/${directory}" && env -i HOME="${helpPath}" PATH="${helpPath}/bin:${PATH}" \
+    ANODOSYS_USER_PATH="${helpPath}/user" "${appPath}/anodosys.sh" "$@" 2>&1 </dev/null) || exitCode=$?
+  if [[ "${output}" == *"usage: "* ]]; then
+    result="usage"
+  fi
+  echo "${result}, exit ${exitCode}, called: $(cut -d' ' -f1 "${helpPath}/calls" | sort -u | xargs)"
+}
+
+startTest "help: an action with --help, -h or -? shows the usage and does nothing"
+for helpAction in purge remove teardown erase destroy clean stop rise rebuild reset status cmd proxy list update version; do
+  for helpOption in --help -h "-?"; do
+    assertEquals "ads ${helpAction} ${helpOption}" "usage, exit 0, called: " "$(helpResult system "${helpAction}" "${helpOption}")"
+  done
+done
+assertEquals "before the action" "usage, exit 0, called: " "$(helpResult system -h purge)"
+assertEquals "between other options" "usage, exit 0, called: " "$(helpResult system purge --server web -h --force)"
+assertEquals "after a flag" "usage, exit 0, called: " "$(helpResult system purge --force "-?")"
+assertEquals "command of the proxy" "usage, exit 0, called: " "$(helpResult system proxy remove --help)"
+assertEquals "without a system" "usage, exit 0, called: " "$(helpResult empty purge --help)"
+assertEquals "without an action" "usage, exit 0, called: " "$(helpResult empty -h)"
+finishTest
+
+startTest "help: constructs and extensions show their own usage"
+for helpOption in --help -h "-?"; do
+  assertEquals "ads construct system ${helpOption}" "usage, exit 0, called: " "$(helpResult empty construct system "${helpOption}")"
+  assertEquals "ads construct ${helpOption}" "usage, exit 0, called: " "$(helpResult empty construct "${helpOption}")"
+  assertEquals "ads extension remove x ${helpOption}" "usage, exit 0, called: " "$(helpResult empty extension remove x "${helpOption}")"
+done
+assertEquals "ads construct -h system" "usage, exit 0, called: " "$(helpResult empty construct -h system)"
+assertEquals "no file created" "" "$(find "${helpPath}/empty" -type f)"
+finishTest
+
+startTest "help: options after -- belong to the command in the container"
+for helpOption in --help -h "-?"; do
+  if [[ "$(helpResult system cmd web -- php "${helpOption}")" == "no usage"*"jcp"* ]]; then
+    pass "ads cmd web -- php ${helpOption}"
+  else
+    fail "ads cmd web -- php ${helpOption} shows the usage of ads"
+  fi
+done
+finishTest
+
 # --- port registry ---
 
 anodosysUserVarPath="${testPath}/var"
