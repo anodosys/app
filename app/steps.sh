@@ -75,7 +75,11 @@ fi
 actionSteps=( $(getActionSteps "${action}") )
 
 if [[ "${#actionSteps[@]}" -gt 0 ]]; then
-  for actionStep in "${actionSteps[@]}"; do
+  for actionStepIndex in "${!actionSteps[@]}"; do
+    actionStep="${actionSteps[${actionStepIndex}]}"
+    # the steps still to come, so that a step can tell if the installation is still ahead (e.g. no port check before it)
+    pendingActionSteps=$(IFS=,; printf '%s' "${actionSteps[*]:${actionStepIndex}+1}")
+    export pendingActionSteps
     if test "${stepScripts["${actionStep}"]+isset}"; then
       stepScript="${stepScripts["${actionStep}"]}"
       if [[ -f "${stepScript}" ]]; then

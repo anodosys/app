@@ -220,7 +220,15 @@ if [[ -n "${imageInteractiveRun}" ]] && [[ "${imageInteractiveRun}" == "true" ]]
 fi
 
 if [[ -z "${skipPortsAvailable}" ]]; then
-  skipPortsAvailable="false"
+  # before the installation of the action (rise, shell, build) nothing can listen on the ports of a container created
+  # from a plain image yet, so waiting for them would only time out (pendingActionSteps is exported by steps.sh)
+  # shellcheck disable=SC2154
+  if [[ ",${pendingActionSteps}," == *",containerInstall,"* ]]; then
+    echo "Skipping checking for ports available because the container is not installed yet"
+    skipPortsAvailable="true"
+  else
+    skipPortsAvailable="false"
+  fi
 fi
 
 if [[ -z "${follow}" ]]; then
