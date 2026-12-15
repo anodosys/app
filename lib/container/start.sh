@@ -73,6 +73,11 @@ containerStart()
       fi
       containerVolumePrepare "${containerName}" "${useNamedVolumes}"
       containerHostNameAdd "${containerName}"
+      # cosyses images bring a started script that succeeds when all start scripts (cosyses update, services) are done,
+      # so it is used without configuration: an installation must not run while cosyses is still updating
+      if [[ "${containerStartedCommand}" == "false" ]] && [[ $(containerCommandQuiet "${containerName}" "test -x /usr/local/bin/started.sh && echo \"1\" || echo \"0\"") == 1 ]]; then
+        containerStartedCommand="/usr/local/bin/started.sh"
+      fi
       if [[ "${containerStartedCommand}" != "false" ]]; then
         # the start script of cosyses images runs cosyses update, which takes minutes on a slow connection
         startedTimeout="${containerStartedTimeout:-900}"
