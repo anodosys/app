@@ -96,7 +96,9 @@ proxyConnect()
 typeset -fx proxyConnect
 
 # writes the Traefik routes of a container: proxyRoutesWrite <system> <server> <container> <http port> <https port>
-# <host name>...; an empty port means that the container is not reached with that protocol
+# <host name>...; an empty port means that the container is not reached with that protocol. A host name with a port
+# (<host name>:<port>) is routed by HTTP to that port of the container instead of the HTTP port, so one container can
+# offer several web interfaces (for example an application and its dashboard) under their own host names.
 #
 # a host name that the route of another running container already has stays with that container, Traefik would
 # otherwise pick one of the two routers and the site silently switches to the newer one; routes of containers that are
@@ -110,10 +112,21 @@ proxyRoutesWrite()
   local httpPort="${4}"
   local httpsPort="${5}"
   shift 5
-  local hostNames=( "$@" )
+  local hostEntry
+  local hostNames=()
+  local -A hostPorts=()
   local routesPath
   local routeName
   local routesFile
+
+  for hostEntry in "$@"; do
+    if [[ "${hostEntry}" =~ ^(.+):([0-9]+)$ ]]; then
+      hostNames+=( "${BASH_REMATCH[1]}" )
+      hostPorts[${BASH_REMATCH[1]}]="${BASH_REMATCH[2]}"
+    else
+      hostNames+=( "${hostEntry}" )
+    fi
+  done
 
   routesPath=$(proxyRoutesPath)
   mkdir -p "${routesPath}"
@@ -157,11 +170,22 @@ proxyRoutesWrite()
 
     rule=
     local freeHosts=()
+    local -A portRules=()
+    local hostPort
+    local portRuleList=()
     for hostName in "${hostNames[@]}"; do
       if [[ " ${claimedHosts[*]} " != *" ${hostName} "* ]]; then
         freeHosts+=( "${hostName}" )
-        rule+="${rule:+ || }Host(\`${hostName}\`)"
+        hostPort="${hostPorts[${hostName}]-}"
+        if [[ -n "${hostPort}" ]]; then
+          portRules[${hostPort}]+="${portRules[${hostPort}]:+ || }Host(\`${hostName}\`)"
+        else
+          rule+="${rule:+ || }Host(\`${hostName}\`)"
+        fi
       fi
+    done
+    for hostPort in "${!portRules[@]}"; do
+      portRuleList+=( "${hostPort}" "${portRules[${hostPort}]}" )
     done
 
     if [[ "${#freeHosts[@]}" -eq 0 ]]; then
@@ -171,14 +195,16 @@ proxyRoutesWrite()
     fi
 
     echo "Writing proxy routes for host names: ${freeHosts[*]} to: ${routesFile}"
-    proxyRoutesFileWrite "${routesFile}" "${routeName}" "${containerName}" "${httpPort}" "${httpsPort}" "${rule}" "${freeHosts[*]}"
+    proxyRoutesFileWrite "${routesFile}" "${routeName}" "${containerName}" "${httpPort}" "${httpsPort}" "${rule}" "${freeHosts[*]}" "${portRuleList[@]}"
   ) 9>"${routesPath}.lock"
 }
 
 # shellcheck disable=SC2034
 typeset -fx proxyRoutesWrite
 
-# proxyRoutesFileWrite <file> <route name> <container> <http port> <https port> <rule> <host names>
+# proxyRoutesFileWrite <file> <route name> <container> <http port> <https port> <rule> <host names> [<port> <rule>]...;
+# the rule of the HTTP and HTTPS ports is empty when all host names have a port of their own, each <port> <rule> pair
+# is an HTTP router of its own (named <route name>_<port>)
 proxyRoutesFileWrite()
 {
   local routesFile="${1}"
@@ -188,22 +214,40 @@ proxyRoutesFileWrite()
   local httpsPort="${5}"
   local rule="${6}"
   local hostList="${7}"
+  shift 7
+  local httpRoutes=()
+  local index
+
+  if [[ -n "${httpPort}" ]] && [[ -n "${rule}" ]]; then
+    httpRoutes+=( "${routeName}" "${httpPort}" "${rule}" )
+  fi
+  while [[ "$#" -ge 2 ]]; do
+    httpRoutes+=( "${routeName}_${1}" "${1}" "${2}" )
+    shift 2
+  done
+  if [[ -z "${rule}" ]]; then
+    httpsPort=
+  fi
 
   {
     echo "# written by Anodosys for container: ${containerName}"
     echo "# hosts: ${hostList}"
-    if [[ -n "${httpPort}" ]]; then
+    if [[ "${#httpRoutes[@]}" -gt 0 ]]; then
       echo "http:"
       echo "  routers:"
-      echo "    ${routeName}:"
-      echo "      rule: \"${rule}\""
-      echo "      entryPoints: [web]"
-      echo "      service: ${routeName}"
+      for (( index = 0; index < ${#httpRoutes[@]}; index += 3 )); do
+        echo "    ${httpRoutes[index]}:"
+        echo "      rule: \"${httpRoutes[index + 2]}\""
+        echo "      entryPoints: [web]"
+        echo "      service: ${httpRoutes[index]}"
+      done
       echo "  services:"
-      echo "    ${routeName}:"
-      echo "      loadBalancer:"
-      echo "        servers:"
-      echo "          - url: \"http://${containerName}:${httpPort}\""
+      for (( index = 0; index < ${#httpRoutes[@]}; index += 3 )); do
+        echo "    ${httpRoutes[index]}:"
+        echo "      loadBalancer:"
+        echo "        servers:"
+        echo "          - url: \"http://${containerName}:${httpRoutes[index + 1]}\""
+      done
     fi
     if [[ -n "${httpsPort}" ]]; then
       echo "tcp:"

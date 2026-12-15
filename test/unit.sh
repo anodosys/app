@@ -378,6 +378,23 @@ proxyRoutesRemove c web > /dev/null
 assertEquals "route is removed" "none" "$(routeHosts c_web)"
 finishTest
 
+startTest "proxy routes: host names with a port of their own"
+runningContainers=" e_app "
+proxyRoutesWrite e app e_app 8080 "" app.test dashboard.test:18888 api.test:5000 > /dev/null
+assertEquals "host names are listed without ports" "app.test dashboard.test api.test" "$(routeHosts e_app)"
+assertEquals "host name without port goes to the HTTP port" "1" \
+  "$(grep -c 'url: "http://e_app:8080"' "${routesPath}/e_app.yml")"
+assertEquals "host name with port gets a router of its own" "1" \
+  "$(grep -c 'rule: "Host(`dashboard.test`)"' "${routesPath}/e_app.yml")"
+assertEquals "service of the own port" "1" "$(grep -c 'url: "http://e_app:18888"' "${routesPath}/e_app.yml")"
+assertEquals "three routers" "3" "$(grep -c 'entryPoints: \[web\]' "${routesPath}/e_app.yml")"
+proxyRoutesWrite f app f_app 80 443 only.test:3000 > /dev/null
+assertEquals "only host names with ports: no HTTPS route" "0" "$(grep -c '^tcp:' "${routesPath}/f_app.yml")"
+assertEquals "only host names with ports: one router" "1" "$(grep -c 'entryPoints: \[web\]' "${routesPath}/f_app.yml")"
+proxyRoutesRemove e app > /dev/null
+proxyRoutesRemove f app > /dev/null
+finishTest
+
 startTest "proxy routes: parallel claims of the same host name"
 runningContainers=" "
 for index in 1 2 3 4 5 6; do

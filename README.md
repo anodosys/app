@@ -86,6 +86,16 @@ their own certificates. The proxy is created with the first system that uses `pr
 host names joins its network. Web tools work the same way, for example `"proxyHosts": ["mail.{appHostName}"]` with
 `"proxyHttpPort": "1080"`.
 
+A host name with a port (`<host name>:<port>`) is routed by HTTP to that port of the container instead of
+`proxyHttpPort`, so one container can offer several web interfaces under their own names, for example an application,
+its API and a dashboard:
+
+```json
+"app": {
+  "proxyHosts": ["{appHostName}:3000", "api.{appHostName}:5000", "dashboard.{appHostName}:18888"]
+}
+```
+
 A container gets its routes when it starts and loses them when it stops. A host name stays with the running container
 that has it: a second system with the same host name starts without that name and prints a warning. To move the name,
 stop the first system and start the second one again.
