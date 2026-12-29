@@ -32,6 +32,78 @@ logName()
 # shellcheck disable=SC2034
 typeset -fx logName
 
+# Names of options and variables with secret values, compared without case. The Composer user belongs to them, because
+# it is the public half of a key pair (repo.magento.com).
+logSecretNames="password|passwd|passphrase|[_-]pass|[_-]pwd|secret|token|credential"
+logSecretNames+="|(api|crypt|encryption|private|public|access|auth)[_-]?key|composer[_-]?user"
+export logSecretNames
+
+# Prints a command line with *** in place of passwords, keys and tokens: logMask <text>
+logMask()
+{
+  local name="[[:alnum:]_.-]*(${logSecretNames})[[:alnum:]_.-]*"
+  # a word of the shell, also with quoted parts or escaped characters
+  local word="(\\\\.|\"([^\"\\\\]|\\\\.)*\"|'[^']*'|[^[:space:]\\\\\"'])+"
+  local filter
+
+  # 1. options: --password value, --password=value, -databasePassword value
+  # 2. variables: MYSQL_PASSWORD=value
+  # 3. JSON: "password": "value"
+  # 4. user and password in a URL
+  # 5. HTTP header with a login
+  # 6. password attached to -p of the MySQL and MariaDB clients
+  # 7. user:password of curl
+  # 8. Composer logins: http-basic.<host> user password
+  filter="s/(^|[[:space:]\"'])(--?${name})([[:space:]]+|=)${word}/\\1\\2\\5***/Ig"
+  filter+=";s/(^|[^[:alnum:]_.-])(${name})=${word}/\\1\\2=***/Ig"
+  filter+=";s/(\"${name}\"[[:space:]]*:[[:space:]]*)\"([^\"\\\\]|\\\\.)*\"/\\1\"***\"/Ig"
+  filter+=";s#(://)[^/@[:space:]]+@#\\1***@#g"
+  filter+=";s/(authorization:[[:space:]]*[[:alpha:]]+[[:space:]]+)[^[:space:]\"']+/\\1***/Ig"
+  filter+=";/(mysql|mariadb)/s/([[:space:]]-p)${word}/\\1***/g"
+  filter+=";/curl/s/([[:space:]](-u|--user)[[:space:]]*)${word}/\\1***/g"
+  filter+=";s/(http-basic\.[^[:space:]]+[[:space:]]+)${word}[[:space:]]+${word}/\\1*** ***/g"
+
+  printf '%s\n' "${1}" | sed -E "${filter}"
+}
+
+# shellcheck disable=SC2034
+typeset -fx logMask
+
+# Prints the parameters of a script in one line with *** in place of passwords, keys and tokens. Knows where a value
+# starts and ends, so that values with spaces are hidden completely: logMaskParameters <parameters...>
+logMaskParameters()
+{
+  local parameter
+  local secret=0
+  local masked=()
+  local option="^(--?[[:alnum:]_.-]*(${logSecretNames})[[:alnum:]_.-]*)(.*)$"
+
+  for parameter in "$@"; do
+    if [[ "${parameter,,}" =~ ${option} ]]; then
+      # as value of the option before, it is hidden, but the parameter after it could be a secret as well
+      if [[ "${secret}" == 1 ]]; then
+        masked+=( "***" )
+      elif [[ -z "${BASH_REMATCH[4]}" ]]; then
+        masked+=( "${parameter}" )
+        secret=1
+      else
+        # option and value in one parameter: "--password value" or "--password=value"
+        masked+=( "${parameter:0:${#BASH_REMATCH[1]}} ***" )
+      fi
+    elif [[ "${secret}" == 1 ]]; then
+      masked+=( "***" )
+      secret=0
+    else
+      masked+=( "${parameter}" )
+    fi
+  done
+
+  logMask "${masked[*]}"
+}
+
+# shellcheck disable=SC2034
+typeset -fx logMaskParameters
+
 logStart()
 {
   local systemLogFile
@@ -47,7 +119,7 @@ logStart()
     mv -f "${systemLogFile}" "${systemLogFile}.1"
   fi
 
-  printf '\n===== %s | %s | %s =====\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" "$(pwd)" >> "${systemLogFile}"
+  printf '\n===== %s | %s | %s =====\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$(logMaskParameters "$@")" "$(pwd)" >> "${systemLogFile}"
 }
 
 # shellcheck disable=SC2034

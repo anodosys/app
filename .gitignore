@@ -6,3 +6,5 @@
 /registries.json
 /registries.json.lock
 /var
+/.codegraph
+/graphify-out

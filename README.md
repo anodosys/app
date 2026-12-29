@@ -52,6 +52,11 @@ terminal, with the `[system] [server]` prefix, but without colors and other term
 (for example from Composer) are reduced to their last state. When a log file is larger than
 10 MB, it is renamed to `<systemName>.log.1` at the start of the next run, replacing an older one.
 
+Passwords, keys and tokens in the commands that Anodosys runs are shown as `***`, in the terminal and in the log file.
+They are recognized by the name of the option or variable (for example `databasePassword`, `cryptKey` or
+`MYSQL_PASSWORD`), in URLs and in the logins of `mysql`, `curl` and Composer. What a script or program prints itself is
+not changed. Log files written by older versions can still contain secrets.
+
 ```
 ads log                 # show the last 100 lines of the log of the system in the current directory
 ads log --lines 500     # show the last 500 lines

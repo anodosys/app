@@ -165,6 +165,59 @@ assertEquals "--help without action calls usage and exits" "usage" \
     bash -c 'usage() { echo usage; }; source "${preparePath}"; echo continued' parse --help)"
 finishTest
 
+# --- log.sh ---
+
+# all secrets in these tests are invented and contain the word hidden
+startTest "log: secrets are masked"
+source "${appPath}/app/log.sh"
+assertEquals "parameters" "--systemName shop -databaseUser magento -databasePassword *** -cryptKey *** --serverSync 1" \
+  "$(logMaskParameters --systemName shop -databaseUser magento -databasePassword "hidden 1" -cryptKey "" --serverSync 1)"
+assertEquals "both Composer keys" "-repositoryComposerUser *** -repositoryComposerPassword *** -appUser www-data" \
+  "$(logMaskParameters -repositoryComposerUser hidden -repositoryComposerPassword hidden -appUser www-data)"
+assertEquals "option and value in one parameter" "--adminPassword *** --token *** --port 80" \
+  "$(logMaskParameters "--adminPassword hidden 1" "--token=hidden" "--port 80")"
+assertEquals "secret option without value before another one" "--token *** *** next" \
+  "$(logMaskParameters --token --password hidden next)"
+assertEquals "no parameters" "" "$(logMaskParameters)"
+assertEquals "command with options" "tool --password=*** --user web --apiKey *** --secret ***" \
+  "$(logMask "tool --password=hidden --user web --apiKey 'hid den' --secret hid\\ den")"
+assertEquals "variables" "MYSQL_PASSWORD=*** MYSQL_PWD=*** NAME=web run" \
+  "$(logMask 'MYSQL_PASSWORD="hid den" MYSQL_PWD=hidden NAME=web run')"
+assertEquals "JSON" '{"user": "web", "password": "***"}' "$(logMask '{"user": "web", "password": "hid\"den"}')"
+assertEquals "URL" "git clone https://***@example.com/a.git" "$(logMask "git clone https://web:hidden@example.com/a.git")"
+assertEquals "HTTP header" 'curl -H "Authorization: Bearer ***" https://example.com' \
+  "$(logMask 'curl -H "Authorization: Bearer hidden" https://example.com')"
+assertEquals "mysql" 'mysql -uroot -p*** -P 3306 shop' "$(logMask 'mysql -uroot -p"hidden" -P 3306 shop')"
+assertEquals "curl" "curl -u *** https://example.com" "$(logMask "curl -u web:hidden https://example.com")"
+assertEquals "Composer login" "composer config --global http-basic.example.com *** ***" \
+  "$(logMask "composer config --global http-basic.example.com hidden1 hidden2")"
+assertEquals "several lines" "$(printf 'a --password ***\nb --token ***')" \
+  "$(logMask "$(printf 'a --password hidden\nb --token hidden')")"
+finishTest
+
+startTest "log: commands without secrets stay unchanged"
+for logCommand in "getent passwd 1000 | tr ':' ' ' | awk '{print \$1}'" "mkdir -p /var/www && chown -R 1000:1000 /var/www" \
+  "[[ -e /etc/passwd ]] && chmod 0644 /etc/passwd || echo \"Path not available\"" "php bin/magento cache:flush --user web" \
+  "cp -pr a b; curl -s https://example.com/key" "git clone git@github.com:example/key.git"; do
+  assertEquals "${logCommand}" "${logCommand}" "$(logMask "${logCommand}")"
+done
+finishTest
+
+startTest "log: printed commands of the container functions"
+printedCommands=$(
+  containerRunning() { echo 1; }; containerCopy() { :; }; docker() { :; }
+  source "${appPath}/lib/container/command.sh"; source "${appPath}/lib/container/execute.sh"
+  containerCommand web "tool --password hidden"; containerCommand web "tool --password hidden" 0 me
+  containerCommand web "tool --password hidden" 0 none /srv; containerCommand web "tool --password hidden" 0 me /srv
+  containerExecute web "${appPath}/release.sh" -databasePassword hidden
+  containerExecuteUser web root "${appPath}/release.sh" -databasePassword hidden)
+assertEquals "six commands printed" "6" "$(grep -c '\*\*\*$' <<< "${printedCommands}")"
+assertEquals "no secret printed" "0" "$(grep -c hidden <<< "${printedCommands}")"
+anodosysUserVarLogPath="${testPath}" logStart masked "anodosys.sh" rise --databasePassword hidden
+assertEquals "header of the log file" "1 0" \
+  "$(grep -c -- '| anodosys.sh rise --databasePassword \*\*\* |' "${testPath}/masked.log") $(grep -c hidden "${testPath}/masked.log")"
+finishTest
+
 # --- help of anodosys.sh ---
 
 # every command that could change something is replaced by a script that only writes down that it was called

@@ -38,18 +38,18 @@ containerCommand()
   if [[ $(containerRunning "${containerName}") == 1 ]]; then
     if [[ -z "${userName}" ]] || [[ "${userName}" == "none" ]]; then
       if [[ -z "${workDir}" ]] || [[ "${workDir}" == "none" ]]; then
-        echo "Executing command in container: ${containerName}: ${command}"
+        echo "Executing command in container: ${containerName}: $(logMask "${command}")"
         docker exec "${flags}" "${containerName}" bash -c "${command}"
       else
-        echo "Executing command with work dir: ${workDir} in container: ${containerName}: ${command}"
+        echo "Executing command with work dir: ${workDir} in container: ${containerName}: $(logMask "${command}")"
         docker exec "${flags}" -w "${workDir}" "${containerName}" bash -c "${command}"
       fi
     else
       if [[ -z "${workDir}" ]] || [[ "${workDir}" == "none" ]]; then
-        echo "Executing command with user: ${userName} in container: ${containerName}: ${command}"
+        echo "Executing command with user: ${userName} in container: ${containerName}: $(logMask "${command}")"
         docker exec "${flags}" -u "${userName}" "${containerName}" bash -c "${command}"
       else
-        echo "Executing command with user: ${userName} and work dir: ${workDir} in container: ${containerName}: ${command}"
+        echo "Executing command with user: ${userName} and work dir: ${workDir} in container: ${containerName}: $(logMask "${command}")"
         docker exec "${flags}" -u "${userName}" -w "${workDir}" "${containerName}" bash -c "${command}"
       fi
     fi

@@ -15,7 +15,7 @@ containerExecute()
       remoteFileName=$(basename "${localFileName}")
       # scripts committed without the executable bit (core.fileMode=false) are still executable
       docker exec --user root "${containerName}" chmod +x "/${remoteFileName}"
-      echo "Executing script in container at: /${remoteFileName} ${parameters[*]}"
+      echo "Executing script in container at: /${remoteFileName} $(logMaskParameters "${parameters[@]}")"
       docker exec "${containerName}" "/${remoteFileName}" "${parameters[@]}"
     else
       >&2 echo "Container not running: ${containerName}"
@@ -79,7 +79,7 @@ containerExecuteUser()
       remoteFileName=$(basename "${localFileName}")
       # scripts committed without the executable bit (core.fileMode=false) are still executable
       docker exec --user root "${containerName}" chmod +x "/${remoteFileName}"
-      echo "Executing script in container at: /${remoteFileName} with user: ${userName} ${parameters[*]}"
+      echo "Executing script in container at: /${remoteFileName} with user: ${userName} $(logMaskParameters "${parameters[@]}")"
       docker exec --user "${userName}" "${containerName}" "/${remoteFileName}" "${parameters[@]}"
     else
       >&2 echo "Container not running: ${containerName}"

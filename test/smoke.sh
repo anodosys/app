@@ -335,7 +335,7 @@ EOF
 cat > "${hookPath}/before.sh" << 'EOF'
 #!/bin/bash -e
 source /prepare-parameters.sh
-echo "${serverName} ${marker} ${mode} $(id -un)" > /tmp/hook-before
+echo "${serverName} ${marker} ${mode} ${databasePassword} $(id -un)" > /tmp/hook-before
 EOF
 cat > "${hookPath}/after.sh" << 'EOF'
 #!/bin/bash -e
@@ -381,7 +381,8 @@ cat > "${projectPath}/ads.json" << EOF
     "beforeContainerInstallDockerScript": "${hookPath}/before.sh",
     "beforeContainerInstallDockerParameters": [
       "--marker docker",
-      "-mode single"
+      "-mode single",
+      "-databasePassword smokesecret"
     ],
     "afterContainerInstallDockerScript": "${hookPath}/after.sh",
     "afterContainerInstallDockerUser": "nobody"
@@ -468,7 +469,7 @@ else
   fail "host script output: $(cat "${hookPath}/host.txt" 2>/dev/null || echo none)"
 fi
 hookOutput=$(docker exec "${system}_app" cat /tmp/hook-before 2>/dev/null)
-if [[ "${hookOutput}" == "app docker single root" ]]; then
+if [[ "${hookOutput}" == "app docker single smokesecret root" ]]; then
   pass "docker script got server name and parameters"
 else
   fail "docker script output: ${hookOutput:-none}"
@@ -549,6 +550,11 @@ if grep -q "\] progress 2/2$" "${logFilePath}" 2>/dev/null && ! grep -q "\] prog
   pass "progress output is reduced to its last state"
 else
   fail "progress output is not reduced to its last state: $(grep "progress" "${logFilePath}" 2>/dev/null | head -n 2 | cat -v)"
+fi
+if grep -q -- "-databasePassword \*\*\*" "${logFilePath}" 2>/dev/null && ! grep -q "smokesecret" "${logFilePath}" 2>/dev/null; then
+  pass "log file does not contain the password of the docker script"
+else
+  fail "password of the docker script is not masked in the log file"
 fi
 assertOutputContains "[${system}] [app]"
 finishTest
