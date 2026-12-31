@@ -5,7 +5,8 @@
 # and a system keeps its ports: the first system that requests a host port keeps it, a later request for a taken port
 # gets the next free one, and every assignment is kept, also when the container is removed. Assignments of systems that
 # are no longer registered (ads purge removes the system) do not block a port, and are dropped when another system gets
-# their port.
+# their port. A new system is registered after its containers were created, until then <user var path>/ports-runs.json has
+# the run (anodosysRunId) that creates it: its ports are taken while this run goes on.
 
 portRegistryFile()
 {
@@ -14,6 +15,55 @@ portRegistryFile()
 
 # shellcheck disable=SC2034
 typeset -fx portRegistryFile
+
+portRegistryRunsFile()
+{
+  echo "${anodosysUserVarPath}/ports-runs.json"
+}
+
+# shellcheck disable=SC2034
+typeset -fx portRegistryRunsFile
+
+# whether a run of Anodosys still goes on: its id starts with the process id, and the process has the id in its
+# environment (the process id may have been used again)
+portRegistryRunActive()
+{
+  local runId="${1}"
+
+  if tr '\0' '\n' 2>/dev/null < "/proc/${runId%%.*}/environ" | grep -qxF "anodosysRunId=${runId}"; then
+    echo 1
+  else
+    echo 0
+  fi
+}
+
+# shellcheck disable=SC2034
+typeset -fx portRegistryRunActive
+
+# systems with the run that assigned ports to them, as a JSON object, without the runs that ended
+portRegistryRuns()
+{
+  local runsFile
+  local systemName
+  local runId
+  local activeSystems=()
+
+  runsFile=$(portRegistryRunsFile)
+
+  if [[ -s "${runsFile}" ]]; then
+    while IFS=$'\t' read -r systemName runId; do
+      if [[ $(portRegistryRunActive "${runId}") == 1 ]]; then
+        activeSystems+=( "${systemName}" "${runId}" )
+      fi
+    done < <(jq -r 'to_entries[] | "\(.key)\t\(.value)"' "${runsFile}" 2>/dev/null || true)
+  fi
+
+  jq -cn --args '$ARGS.positional | [range(0; length; 2) as $index | {(.[$index]): .[$index + 1]}] | add // {}' \
+    -- "${activeSystems[@]}"
+}
+
+# shellcheck disable=SC2034
+typeset -fx portRegistryRuns
 
 # names of the registered systems as a JSON array, or null when there is no systems file (then every assignment counts)
 portRegistrySystems()
@@ -76,10 +126,13 @@ portRegistryAssign()
   local hostPort
   local takenPorts
   local registeredSystems
+  local runsFile
+  local runs
   local releasedKeys
   local releasedKey
 
   registryFile=$(portRegistryFile)
+  runsFile=$(portRegistryRunsFile)
   key="${systemName}/${serverName}/${containerPort}"
 
   (
@@ -90,10 +143,18 @@ portRegistryAssign()
       echo "{}" > "${registryFile}"
     fi
 
+    # also when the system has its port already: a purged system that is created again is not registered either
+    runs=$(portRegistryRuns)
+    if [[ -n "${anodosysRunId}" ]]; then
+      jq -c --arg system "${systemName}" --arg run "${anodosysRunId}" '. + {($system): $run}' <<< "${runs}" \
+        > "${runsFile}.tmp"
+      mv "${runsFile}.tmp" "${runsFile}"
+    fi
+
     hostPort=$(jq -r --arg key "${key}" '.[$key] // empty' "${registryFile}")
 
     if [[ -z "${hostPort}" ]]; then
-      registeredSystems=$(portRegistrySystems)
+      registeredSystems=$(portRegistrySystems | jq -c --argjson runs "${runs}" 'if . == null then . else . + ($runs | keys) end')
 
       readarray -t takenPorts < <(
         jq -r --arg key "${key}" --arg system "${systemName}" --argjson registered "${registeredSystems}" \

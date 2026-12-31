@@ -349,6 +349,51 @@ assertEquals "own ports of an unregistered system are taken" "8084:81" \
   "$(portRegistryResolve renamed api 8082:81 2>/dev/null)"
 assertEquals "a removed system that comes back gets its port while it is free" "7002:80" \
   "$(portRegistryResolve foreign web 7000:80 2>/dev/null)"
+finishTest
+
+# starts a process that carries the marker of a run like anodosys.sh, sets runId and runProcessId
+startRun()
+{
+  local try
+
+  # shellcheck disable=SC2016
+  bash -c 'anodosysRunId="$$.1" exec sleep 60' &
+  runProcessId=$!
+  runId="${runProcessId}.1"
+  for ((try = 1; try <= 50; try++)); do
+    if tr '\0' '\n' 2>/dev/null < "/proc/${runProcessId}/environ" | grep -qxF "anodosysRunId=${runId}"; then
+      return 0
+    fi
+    sleep 0.1
+  done
+}
+
+stopRun()
+{
+  kill "${runProcessId}"
+  wait "${runProcessId}" 2>/dev/null || true
+}
+
+startTest "port registry: systems that are being created"
+startRun
+assertEquals "system that is not registered yet gets a port" "7500:80" \
+  "$(anodosysRunId="${runId}" portRegistryResolve creating web 7500:80 2>/dev/null)"
+assertEquals "its port is taken while its run goes on" "7501:80" \
+  "$(portRegistryResolve second web 7500:80 2>/dev/null)"
+assertEquals "it keeps its assignment" "7500" "$(registryValue creating/web/80)"
+assertEquals "a removed system that comes back asks for its port" "7002:80" \
+  "$(anodosysRunId="${runId}" portRegistryResolve foreign web 7000:80 2>/dev/null)"
+assertEquals "that port is taken as well" "7003:80" "$(portRegistryResolve third web 7002:80 2>/dev/null)"
+stopRun
+assertEquals "without its run the port is free again" "7500:80" \
+  "$(portRegistryResolve fourth web 7500:80 2>/dev/null)"
+assertEquals "assignment of the failed system is dropped" "none" "$(registryValue creating/web/80)"
+assertEquals "a process id used again is no run" "7002:80" "$(
+  startRun
+  anodosysRunId="${runId%.*}.2" portRegistryResolve foreign web 7000:80 >/dev/null 2>&1
+  portRegistryResolve fifth web 7002:80 2>/dev/null
+  stopRun
+)"
 unset anodosysUserPath
 finishTest
 

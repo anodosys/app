@@ -23,6 +23,9 @@ OPTIONS:
   --cosyses <path>  Use this Cosyses checkout in the proxy container instead of the released Cosyses, to test with
                     routines that are not released yet (for example a new Traefik version)
   --proxy-only      Run only the tests of the proxy, the port registry and connect
+
+ENVIRONMENT:
+  SMOKE_TIMEOUT     Seconds an action may take, default: 900. A slow connection needs more to install the proxy
 EOF
 }
 
@@ -151,7 +154,7 @@ runAds()
       ANODOSYS_PROXY_HTTPS_PORT="${proxyHttpsPort}" \
       ANODOSYS_PROXY_ENV="${proxyEnv}" \
       ANODOSYS_PROXY_COSYSES_PATH="${proxyCosysesPath}" \
-      setsid -w timeout 900 "${ads}" "$@" </dev/null 2>&1 | sed $'s,\e\\[[0-9;]*m,,g' > "${outputFile}"
+      setsid -w timeout "${SMOKE_TIMEOUT:-900}" "${ads}" "$@" </dev/null 2>&1 | sed $'s,\e\\[[0-9;]*m,,g' > "${outputFile}"
     exit "${PIPESTATUS[0]}"
   )
   lastExitCode=$?
